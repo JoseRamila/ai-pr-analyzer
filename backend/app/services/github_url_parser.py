@@ -3,6 +3,7 @@ from urllib.parse import urlparse
 
 from fastapi import HTTPException, status
 
+
 @dataclass
 class GitHubPullRequestInfo:
     """
@@ -15,6 +16,7 @@ class GitHubPullRequestInfo:
     owner: str
     repo: str
     pr_number: int
+
 
 def parse_github_pr_url(pr_url: str) -> GitHubPullRequestInfo:
     """
@@ -29,17 +31,17 @@ def parse_github_pr_url(pr_url: str) -> GitHubPullRequestInfo:
     if parse_url.netloc != "github.com":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail = "Only github.com Pull Request URLs are supported" 
+            detail="Only github.com Pull Request URLs are supported",
         )
-    
+
     path_parts = parse_url.path.strip("/").split("/")
 
     if len(path_parts) != 4 or path_parts[2] != "pull":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid GitHub Pull Request URL format"
+            detail="Invalid GitHub Pull Request URL format",
         )
-    
+
     owner = path_parts[0]
     repo = path_parts[1]
     pr_number_raw = path_parts[3]
@@ -47,12 +49,11 @@ def parse_github_pr_url(pr_url: str) -> GitHubPullRequestInfo:
     if not pr_number_raw.isdigit():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Pull Request number must be numeric"
+            detail="Pull Request number must be numeric",
         )
-    
+
     return GitHubPullRequestInfo(
         owner=owner,
         repo=repo,
         pr_number=int(pr_number_raw),
     )
-        

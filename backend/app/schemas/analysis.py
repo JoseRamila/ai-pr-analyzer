@@ -1,4 +1,4 @@
-from typing import List
+from typing import Literal
 
 from pydantic import BaseModel, HttpUrl
 
@@ -12,6 +12,15 @@ class AnalysisRequest(BaseModel):
     """
 
     pr_url: HttpUrl
+
+
+class ReviewInsights(BaseModel):
+    summary: str
+    risks: list[str]
+    suggested_tests: list[str]
+    review_checklist: list[str]
+    impact_level: Literal["low", "medium", "high", "critical"]
+
 
 class ChangedFile(BaseModel):
     filename: str
@@ -43,15 +52,14 @@ class AnalysisResponse(BaseModel):
     commits: int
 
     summary: str
+    analysis_source: Literal["ai", "local"]
 
-    main_changes: List[str]
-    risks: List[str]
+    main_changes: list[str]
+    risks: list[str]
 
-    suggested_tests: List[str]
+    suggested_tests: list[str]
 
-    review_checklist: List[str]
+    review_checklist: list[str]
 
     impact_level: str
     changed_files: list[ChangedFile]
-
-

@@ -25,16 +25,3 @@ class AnalysisRepository:
         db.refresh(analysis)
 
         return analysis
-    
-    @staticmethod
-    def get_all(
-        db: Session) -> list[Analysis]:
-        """
-        Retrieve all stored analyses.
-        """
-        return (
-            db.query(Analysis)
-            .order_by(Analysis.created_at.desc())
-            .all()
-        )
-    

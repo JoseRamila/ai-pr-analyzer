@@ -1,14 +1,12 @@
-from datetime import datetime
+from datetime import UTC, datetime
 
-from sqlalchemy import DateTime
-from sqlalchemy import Integer
-from sqlalchemy import String
-from sqlalchemy import Text
+from sqlalchemy import JSON, DateTime, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped
-from sqlalchemy.orm import mapped_column
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
+
+analysis_json = JSON().with_variant(JSONB(), "postgresql")
 
 
 class Analysis(Base):
@@ -55,27 +53,27 @@ class Analysis(Base):
     )
 
     main_changes: Mapped[list] = mapped_column(
-        JSONB,
+        analysis_json,
         nullable=False,
     )
 
     risks: Mapped[list] = mapped_column(
-        JSONB,
+        analysis_json,
         nullable=False,
     )
 
     suggested_tests: Mapped[list] = mapped_column(
-        JSONB,
+        analysis_json,
         nullable=False,
     )
 
     review_checklist: Mapped[list] = mapped_column(
-        JSONB,
+        analysis_json,
         nullable=False,
     )
 
     changed_files: Mapped[list] = mapped_column(
-        JSONB,
+        analysis_json,
         nullable=False,
     )
 
@@ -106,6 +104,7 @@ class Analysis(Base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
-        default=datetime.utcnow,
+        # Keep existing timestamp-without-time-zone columns in UTC.
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
         nullable=False,
     )

@@ -3,7 +3,8 @@ from fastapi import APIRouter
 # APIRouter allows us to group related endpoints outside of main.py
 # This keeps the application modular as it grows
 
-router  = APIRouter()
+router = APIRouter()
+
 
 @router.get("/health")
 async def health_check():
@@ -14,5 +15,5 @@ async def health_check():
     This is useful for local testing, Docker, deployment platforms,
     and monitoring tools.
     """
-    
+
     return {"status": "ok"}

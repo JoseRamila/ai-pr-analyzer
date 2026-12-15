@@ -2,6 +2,7 @@ services:
   backend:
     build:
       context: ./backend
+      dockerfile: dockerfile
     container_name: ai-pr-analyzer-backend
     ports:
       - "8000:8000"
@@ -10,7 +11,8 @@ services:
     volumes:
       - ./backend/app:/app/app
     depends_on:
-      - database
+      database:
+        condition: service_healthy
 
   database:
     image: postgres:16
@@ -22,6 +24,11 @@ services:
       POSTGRES_DB: ai_pr_analyzer
     ports:
       - "5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "ai_pr_analyzer"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     volumes:
       - postgres_data:/var/lib/postgresql/data
 

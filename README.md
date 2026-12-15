@@ -1,248 +1,90 @@
 # AI PR Analyzer
 
-AI-powered GitHub Pull Request analyzer built with FastAPI, React, Docker, GitHub API, and OpenAI.
+**[Open the live demo](https://ai-pr-analyzer.vercel.app/)** · **[Try a public pull request](https://github.com/fastapi/fastapi/pull/15613)** · **[View CI runs](https://github.com/JoseRamila/ai-pr-analyzer/actions/workflows/ci.yml)**
 
----
+Paste the pull request URL into the demo and click **Analyze**. To see a larger change, try [FastAPI #12481](https://github.com/fastapi/fastapi/pull/12481), which proposes support for mixed Pydantic parameter models. Render may put the API to sleep when idle, so the first request can take a minute.
 
-# Overview
+AI PR Analyzer turns a public GitHub pull request into a review brief: a summary, changed files and diff snippets when GitHub provides them, estimated impact, suggested tests, and a review checklist. It helps reviewers decide where to look first; it does not replace a human review.
 
-AI PR Analyzer allows users to submit a public GitHub Pull Request URL and receive a structured technical analysis.
+![Example result rendered with synthetic data](docs/sample-analysis.png)
 
-The application fetches Pull Request metadata and changed files directly from the GitHub API, generates an AI-ready prompt, and returns a developer-focused review including:
+*Example output with synthetic data, not an actual review of the linked PR.*
 
-* Pull Request summary
-* Changed files
-* Risk analysis
-* Suggested tests
-* Review checklist
-* Impact level
+## How it works
 
-If OpenAI quota is unavailable, the backend automatically falls back to a local analysis engine.
+- **Frontend:** React, TypeScript, and Vite on Vercel.
+- **Backend:** Python 3.12 and FastAPI on Render. The API validates the PR URL, fetches metadata and changed files through the GitHub API, and uses OpenAI for analysis. When OpenAI cannot produce a result, the app can provide a local, rules-based review instead.
+- **Database:** PostgreSQL on Neon, accessed through SQLAlchemy and psycopg. Analysis results are stored server-side; only submit public pull requests. There is no public analysis history.
+- **CI:** GitHub Actions runs backend tests against disposable PostgreSQL, checks TypeScript, and builds the frontend. It does not need production credentials.
 
----
+See [the architecture notes](docs/architecture.md) for the request flow and design tradeoffs.
 
-# Features
+## Run locally
 
-## Backend
+You need Docker with Compose, Node.js 22, and npm. You can also run the backend directly with Python 3.12.
 
-* FastAPI backend
-* GitHub API integration
-* OpenAI integration
-* Local fallback analysis
-* Structured API responses
-* Pull Request URL validation
-* Changed files processing
-* Docker support
-* Automated tests with Pytest
+1. Copy the root `.env.example` to `backend/.env`. Use the values below for Docker Compose, and keep your real credentials out of Git:
 
-## Frontend
+   ```dotenv
+   DATABASE_URL=postgresql://postgres:postgres@database:5432/ai_pr_analyzer
+   OPENAI_API_KEY=
+   GITHUB_TOKEN=
+   ```
 
-* React + Vite frontend
-* Modern dashboard UI
-* Real-time PR analysis
-* Loading and error states
-* Structured visualization of:
+   Leave the OpenAI key blank to run in local, rules-based mode. A GitHub token is optional for public PRs. Add a token with only the read access you need if you run into unauthenticated GitHub rate limits. Do not grant it access to private repositories.
 
-  * files changed
-  * additions/deletions
-  * commits
-  * risks
-  * suggested tests
-  * review checklist
+2. Start the API and PostgreSQL from the repo root:
 
----
+   ```bash
+   docker compose up --build
+   ```
 
-# Tech Stack
+   To run Python directly instead, start PostgreSQL with `docker compose up -d database`, change `@database` to `@localhost` in `backend/.env`, and run:
 
-## Frontend
+   ```bash
+   cd backend
+   python -m venv .venv
+   # macOS/Linux: source .venv/bin/activate
+   # Windows PowerShell: .venv\Scripts\Activate.ps1
+   python -m pip install -r requirements.txt
+   python -m uvicorn app.main:app --reload
+   ```
 
-* React
-* TypeScript
-* Vite
-* TailwindCSS
-* Lucide Icons
+3. Create `frontend/.env.local` with `VITE_API_BASE_URL=http://localhost:8000` and run:
 
-## Backend
+   ```bash
+   cd frontend
+   npm ci
+   npm run dev
+   ```
 
-* Python 3.12
-* FastAPI
-* Pydantic
-* HTTPX
-* OpenAI SDK
+Open [the local frontend](http://localhost:5173) or [the API docs](http://localhost:8000/docs).
 
-## Tooling
+## API
 
-* Docker
-* GitHub API
-* Pytest
-* Ruff
-* Black
-
----
-
-# Architecture
-
-```text
-Frontend (React + Vite)
-        ↓
-FastAPI Backend
-        ↓
-GitHub API
-        ↓
-OpenAI API / Local Fallback
-```
-
----
-
-# Project Structure
-
-```text
-ai-pr-analyzer/
-│
-├── backend/
-│   ├── app/
-│   │   ├── clients/
-│   │   ├── core/
-│   │   ├── routes/
-│   │   ├── schemas/
-│   │   ├── services/
-│   │   ├── db/
-│   │   ├── models/
-│   │   └── repositories/
-│   │
-│   ├── tests/
-│   ├── Dockerfile
-│   └── requirements.txt
-│
-├── frontend/
-│   ├── src/
-│   ├── package.json
-│   ├── vite.config.ts
-│   └── index.html
-│
-├── docker-compose.yml
-└── README.md
-```
-
----
-
-# Run Backend Locally
+`GET /health` checks whether the API is up. To analyze a PR:
 
 ```bash
-cd backend
-
-python -m venv .venv
-
-# Windows
-.venv\Scripts\Activate.ps1
-
-pip install -r requirements.txt
-
-uvicorn app.main:app --reload
+curl -X POST http://localhost:8000/analyses \
+  -H 'Content-Type: application/json' \
+  -d '{"pr_url":"https://github.com/fastapi/fastapi/pull/15613"}'
 ```
 
-Backend runs on:
+In production, set `VITE_API_BASE_URL=https://ai-pr-analyzer-api.onrender.com` on Vercel. Set `DATABASE_URL` to the Neon connection string in the Render service's environment. Never put database credentials or API keys in a `VITE_` variable.
 
-```text
-http://127.0.0.1:8000
-```
+The demo caps submitted analyses per API process. Defaults are 6 per hour and 30 per day, configurable with `DEMO_MAX_ANALYSES_PER_HOUR` and `DEMO_MAX_ANALYSES_PER_DAY`. The counters reset when that process restarts; they are not shared across instances.
 
-Swagger docs:
+## Tests and build
 
-```text
-http://127.0.0.1:8000/docs
-```
-
----
-
-# Run Frontend Locally
+Backend checks run locally without a database server or real credentials. From `backend/`:
 
 ```bash
-cd frontend
-
-npm install
-
-npm run dev
+python -m pip install -r requirements-dev.txt
+python -m ruff check .
+python -m ruff format --check .
+python -m pytest -q
 ```
 
-Frontend runs on:
+Pytest makes a temporary SQLite database by default; it does not use the application's `DATABASE_URL`. CI sets `TEST_DATABASE_URL` to a disposable PostgreSQL instance to exercise the deployed database dialect. Tests mock both upstream providers.
 
-```text
-http://localhost:5173
-```
-
----
-
-# Run with Docker
-
-```bash
-docker compose up --build
-```
-
----
-
-# Environment Variables
-
-Create a `.env` file inside `backend/`:
-
-```env
-OPENAI_API_KEY=
-GITHUB_TOKEN=
-DATABASE_URL=
-```
-
----
-
-# API Endpoint
-
-## Analyze Pull Request
-
-```http
-POST /analyses
-```
-
-Request body:
-
-```json
-{
-  "pr_url": "https://github.com/fastapi/fastapi/pull/15613"
-}
-```
-
----
-
-# Current Status
-
-## Implemented
-
-* FastAPI backend
-* React frontend
-* GitHub integration
-* OpenAI integration
-* Local fallback analysis
-* Docker support
-* Structured PR analysis
-* Real changed files visualization
-* Automated tests
-
-## Planned
-
-* PostgreSQL persistence
-* Analysis history
-* Authentication
-* CI/CD pipeline
-* Syntax-highlighted patches
-* Advanced AI risk analysis
-
----
-
-# Future Deployment
-
-## Frontend
-
-Vercel
-
-## Backend
-
-Render
-
+From `frontend/`, run `npm ci`, `npm run typecheck`, and `npm run build` to check the production build.

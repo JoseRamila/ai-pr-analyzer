@@ -16,7 +16,7 @@ def build_changed_files_summary(files: list[dict]) -> list[str]:
         additions = file.get("additions", 0)
         deletions = file.get("deletions", 0)
 
-        patch = file.get("patch", "")
+        patch = file.get("patch") or ""
 
         # GitHub patch content can become extremely large
         # We truncate it temporarily to avoid massive response

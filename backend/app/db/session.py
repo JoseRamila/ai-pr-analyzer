@@ -1,10 +1,12 @@
 from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import declarative_base, sessionmaker
 
 from app.core.settings import settings
 
 database_url = settings.database_url
+
+if not database_url:
+    raise RuntimeError("Set DATABASE_URL before starting the API.")
 
 if database_url.startswith("postgresql://"):
     database_url = database_url.replace(
@@ -15,7 +17,7 @@ if database_url.startswith("postgresql://"):
 
 engine = create_engine(
     database_url,
-    echo=True,
+    pool_pre_ping=True,
 )
 
 SessionLocal = sessionmaker(

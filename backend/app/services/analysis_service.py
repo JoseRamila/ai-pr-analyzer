@@ -1,4 +1,3 @@
-from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.clients.github_client import github_client
@@ -58,27 +57,12 @@ class AnalysisService:
             changed_files=changed_files_summary,
         )
 
-        try:
-            ai_response = await openai_client.analyze_pull_request(prompt)
-
-            analysis_result = {
-                "summary": ai_response,
-                "risks": [
-                    "AI risk analysis will be structured in the next iteration.",
-                ],
-                "suggested_tests": [
-                    "AI test suggestions will be structured in the next iteration.",
-                ],
-                "review_checklist": [
-                    "AI review checklist will be structured in the next iteration.",
-                ],
-                "impact_level": "medium",
-            }
-
-        except HTTPException as error:
-            if error.status_code != status.HTTP_429_TOO_MANY_REQUESTS:
-                raise
-
+        ai_review = await openai_client.analyze_pull_request(prompt)
+        if ai_review is not None:
+            analysis_result = ai_review.model_dump()
+            analysis_source = "ai"
+        else:
+            analysis_source = "local"
             analysis_result = build_fallback_analysis(
                 repository=f"{pr_info.owner}/{pr_info.repo}",
                 pr_title=pull_request.get("title", ""),
@@ -93,7 +77,7 @@ class AnalysisService:
                 "status": file.get("status", "modified"),
                 "additions": file.get("additions", 0),
                 "deletions": file.get("deletions", 0),
-                "patch": file.get("patch", ""),
+                "patch": file.get("patch") or "",
             }
             for file in files
         ]
@@ -140,10 +124,10 @@ class AnalysisService:
             deletions=saved_analysis.deletions,
             commits=saved_analysis.commits,
             changed_files=[
-                ChangedFile(**file)
-                for file in saved_analysis.changed_files
+                ChangedFile(**file) for file in saved_analysis.changed_files
             ],
             summary=saved_analysis.summary,
+            analysis_source=analysis_source,
             main_changes=saved_analysis.main_changes,
             risks=saved_analysis.risks,
             suggested_tests=saved_analysis.suggested_tests,

@@ -5,9 +5,7 @@ from app.services.github_url_parser import parse_github_pr_url
 
 
 def test_parse_valid_github_pr_url():
-    result = parse_github_pr_url(
-        "https://github.com/fastapi/fastapi/pull/15613"
-    )
+    result = parse_github_pr_url("https://github.com/fastapi/fastapi/pull/15613")
 
     assert result.owner == "fastapi"
     assert result.repo == "fastapi"
