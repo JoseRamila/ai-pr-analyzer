@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Command,
 } from "lucide-react";
+import { analysisErrorMessage, INVALID_PR_URL } from "./analysis-errors";
 import { Navbar } from "./components/Navbar";
 import { AnalysisResults, type AnalysisData } from "./components/AnalysisResults";
 
@@ -122,7 +123,7 @@ export default function App() {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => null);
-        throw new Error(errorData?.detail || "Failed to analyze Pull Request");
+        throw new Error(analysisErrorMessage(response.status, errorData));
       }
 
       const data: AnalysisResponse = await response.json();
@@ -141,6 +142,14 @@ export default function App() {
     }
   }
 
+  function handleUrlChange(url: string) {
+    setPrUrl(url);
+    if (state === "error") {
+      setErrorMessage("");
+      setState("idle");
+    }
+  }
+
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Enter") handleAnalyze();
   }
@@ -154,6 +163,8 @@ export default function App() {
   }
 
   const isValidUrl = /^https:\/\/github\.com\/[^/?#]+\/[^/?#]+\/pull\/\d+\/?(?:[?#]\S*)?$/.test(prUrl.trim());
+
+  const showUrlHint = prUrl.trim().length > 0 && !isValidUrl;
 
   return (
     <div
@@ -267,8 +278,11 @@ export default function App() {
 
                     <input
                       type="text"
+                      aria-label="Pull Request URL"
+                      aria-invalid={showUrlHint}
+                      aria-describedby={showUrlHint ? "pr-url-hint" : undefined}
                       value={prUrl}
-                      onChange={(e) => setPrUrl(e.target.value)}
+                      onChange={(e) => handleUrlChange(e.target.value)}
                       onKeyDown={handleKeyDown}
                       placeholder="https://github.com/owner/repo/pull/123"
                       disabled={state === "loading"}
@@ -326,6 +340,12 @@ export default function App() {
                   </button>
                 </div>
 
+                {showUrlHint && (
+                  <p id="pr-url-hint" className="mt-3 text-xs text-red-300">
+                    {INVALID_PR_URL}
+                  </p>
+                )}
+
                 {state === "idle" && (
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <span
@@ -348,7 +368,7 @@ export default function App() {
                       return (
                         <button
                           key={url}
-                          onClick={() => setPrUrl(url)}
+                          onClick={() => handleUrlChange(url)}
                           className="rounded-md px-2.5 py-1 transition-colors hover:bg-secondary"
                           style={{
                             fontFamily: "'Geist Mono', monospace",
@@ -385,7 +405,7 @@ export default function App() {
             )}
 
             {state === "error" && (
-              <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5">
+              <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-5">
                 <p style={{ color: "#fca5a5", fontSize: "13px" }}>
                   {errorMessage}
                 </p>
