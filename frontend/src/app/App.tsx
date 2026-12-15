@@ -13,40 +13,54 @@ import { AnalysisResults, type AnalysisData } from "./components/AnalysisResults
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 const EXAMPLE_PRS = [
-  "https://github.com/fastapi/fastapi/pull/15613",
+  "https://github.com/fastapi/fastapi/pull/12481",
   "https://github.com/vercel/next.js/pull/72841",
   "https://github.com/facebook/react/pull/31074",
 ];
 
+// Wire response from FastAPI; the API source may be absent during rollout.
+interface AnalysisResponse {
+  pr_url: string;
+  repository: string;
+  pr_number: number;
+  pr_title: string;
+  pr_author: string;
+  created_at?: string;
+  summary: string;
+  analysis_source?: AnalysisData["analysisSource"];
+  main_changes: string[];
+  changed_files: {
+    filename: string;
+    status: string;
+    additions: number;
+    deletions: number;
+    patch?: string;
+  }[];
+  risks: string[];
+  suggested_tests: string[];
+  review_checklist: string[];
+  impact_level: AnalysisData["impactLevel"];
+  files_changed: number;
+  additions: number;
+  deletions: number;
+  commits: number;
+}
+
 type State = "idle" | "loading" | "result" | "error";
-type View = "analyzer" | "history" | "detail" | "docs";
+type View = "analyzer" | "detail" | "docs";
 
 export default function App() {
   const [prUrl, setPrUrl] = useState("");
   const [state, setState] = useState<State>("idle");
   const [result, setResult] = useState<AnalysisData | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
-  const [recentAnalyses, setRecentAnalyses] = useState<any[]>([]);
   const [view, setView] = useState<View>("analyzer");
 
   useEffect(() => {
     document.documentElement.classList.add("dark");
-    fetchRecentAnalyses();
   }, []);
 
-  async function fetchRecentAnalyses() {
-    try {
-      const response = await fetch(`${API_BASE_URL}/analyses`);
-      if (!response.ok) throw new Error("Failed to fetch recent analyses");
-
-      const data = await response.json();
-      setRecentAnalyses(data);
-    } catch (error) {
-      console.error(error);
-    }
-  }
-
-  function mapAnalysisToResult(analysis: any): AnalysisData {
+  function mapAnalysisToResult(analysis: AnalysisResponse): AnalysisData {
     return {
       prUrl: analysis.pr_url,
       repository: analysis.repository,
@@ -56,23 +70,25 @@ export default function App() {
       createdAt: analysis.created_at,
 
       summary: analysis.summary,
-      mainChanges: analysis.changed_files.map((file: any) => ({
+      analysisSource: analysis.analysis_source,
+      highlights: analysis.main_changes,
+      mainChanges: analysis.changed_files.map((file) => ({
         file: file.filename,
         description: file.status,
         additions: file.additions,
         deletions: file.deletions,
         patch: file.patch,
       })),
-      risks: analysis.risks.map((risk: string) => ({
+      risks: analysis.risks.map((risk) => ({
         level: analysis.impact_level,
         title: "Risk",
         description: risk,
       })),
-      suggestedTests: analysis.suggested_tests.map((test: string) => ({
+      suggestedTests: analysis.suggested_tests.map((test) => ({
         category: "suggested",
         test,
       })),
-      checklist: analysis.review_checklist.map((item: string) => ({
+      checklist: analysis.review_checklist.map((item) => ({
         item,
         passed: false,
       })),
@@ -84,12 +100,11 @@ export default function App() {
         deletions: analysis.deletions || 0,
         commits: analysis.commits || 0,
       },
-      
     };
   }
 
   async function handleAnalyze() {
-    if (!prUrl.trim()) return;
+    if (!isValidUrl || state === "loading") return;
 
     setState("loading");
     setErrorMessage("");
@@ -101,7 +116,7 @@ export default function App() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          pr_url: prUrl,
+          pr_url: prUrl.trim(),
         }),
       });
 
@@ -110,12 +125,11 @@ export default function App() {
         throw new Error(errorData?.detail || "Failed to analyze Pull Request");
       }
 
-      const data = await response.json();
+      const data: AnalysisResponse = await response.json();
 
       setResult(mapAnalysisToResult(data));
       setState("result");
       setView("detail");
-      fetchRecentAnalyses();
     } catch (error) {
       console.error(error);
       setErrorMessage(
@@ -125,13 +139,6 @@ export default function App() {
       );
       setState("error");
     }
-  }
-
-  function openSavedAnalysis(analysis: any) {
-    setPrUrl(analysis.pr_url);
-    setResult(mapAnalysisToResult(analysis));
-    setState("result");
-    setView("detail");
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -146,7 +153,7 @@ export default function App() {
     setView("analyzer");
   }
 
-  const isValidUrl = prUrl.includes("github.com") && prUrl.includes("/pull/");
+  const isValidUrl = /^https:\/\/github\.com\/[^/?#]+\/[^/?#]+\/pull\/\d+\/?(?:[?#]\S*)?$/.test(prUrl.trim());
 
   return (
     <div
@@ -176,7 +183,7 @@ export default function App() {
                     letterSpacing: "0.02em",
                   }}
                 >
-                  AI-Powered Code Review
+                  Pull Request Review
                 </span>
               </div>
 
@@ -190,7 +197,7 @@ export default function App() {
                   lineHeight: "1.3",
                 }}
               >
-                Analyze any GitHub Pull Request
+                Analyze a Public GitHub Pull Request
               </h1>
 
               <p
@@ -200,8 +207,8 @@ export default function App() {
                   lineHeight: "1.6",
                 }}
               >
-                Instant AI analysis — summary, risk assessment, test
-                suggestions, and review checklist.
+                Get a summary, risk assessment, suggested tests, and a review
+                checklist. Results can be AI-generated or rule-based.
               </p>
             </div>
 
@@ -372,7 +379,7 @@ export default function App() {
                     color: "var(--muted-foreground)",
                   }}
                 >
-                  Fetching PR data from GitHub…
+                  Analyzing pull request… The first request after inactivity can take a minute.
                 </span>
               </div>
             )}
@@ -385,73 +392,6 @@ export default function App() {
               </div>
             )}
           </>
-        )}
-
-        {view === "history" && (
-          <div className="rounded-xl border border-border bg-card p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <h2
-                style={{
-                  fontSize: "16px",
-                  fontWeight: 600,
-                  color: "var(--foreground)",
-                }}
-              >
-                Analysis History
-              </h2>
-
-              <span
-                style={{
-                  fontSize: "11px",
-                  color: "var(--muted-foreground)",
-                }}
-              >
-                {recentAnalyses.length} saved
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              {recentAnalyses.map((analysis) => (
-                <button
-                  key={analysis.id}
-                  onClick={() => openSavedAnalysis(analysis)}
-                  className="cursor-pointer rounded-lg border border-border px-3 py-2 text-left transition-colors hover:bg-secondary"
-                  style={{ backgroundColor: "var(--secondary)" }}
-                >
-                  <div
-                    style={{
-                      fontFamily: "'Geist Mono', monospace",
-                      fontSize: "11px",
-                      color: "#818cf8",
-                    }}
-                  >
-                    {analysis.repository} #{analysis.pr_number}
-                  </div>
-
-                  <div
-                    style={{
-                      fontSize: "12px",
-                      color: "var(--foreground)",
-                      marginTop: "3px",
-                    }}
-                  >
-                    {analysis.pr_title}
-                  </div>
-
-                  <div
-                    style={{
-                      fontSize: "11px",
-                      color: "var(--muted-foreground)",
-                      marginTop: "3px",
-                    }}
-                  >
-                    Impact: {analysis.impact_level} · Files:{" "}
-                    {analysis.files_changed} · Commits: {analysis.commits}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
         )}
 
         {view === "docs" && (
@@ -499,7 +439,7 @@ export default function App() {
               </div>
 
               <button
-                onClick={() => setView("history")}
+                onClick={handleReset}
                 className="rounded-md px-3 py-1.5 text-xs transition-colors hover:bg-secondary"
                 style={{
                   color: "var(--muted-foreground)",
@@ -507,7 +447,7 @@ export default function App() {
                   fontSize: "12px",
                 }}
               >
-                Back to history
+                Analyze another PR
               </button>
             </div>
 

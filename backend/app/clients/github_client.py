@@ -1,7 +1,11 @@
+import logging
+
 import httpx
 from fastapi import HTTPException, status
 
 from app.core.settings import settings
+
+logger = logging.getLogger(__name__)
 
 
 class GitHubClient:
@@ -26,10 +30,24 @@ class GitHubClient:
             "Accept": "application/vnd.github+json",
         }
 
-        if settings.github_token:
-            headers["Authorization"] = f"Bearer {settings.github_token}"
+        token = (settings.github_token or "").strip()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
 
         return headers
+
+    async def _get(self, url: str) -> httpx.Response:
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                return await client.get(url, headers=self._get_headers())
+        except httpx.TimeoutException:
+            logger.warning("GitHub request timed out")
+            raise HTTPException(
+                504, detail="GitHub timed out. Try again shortly."
+            ) from None
+        except httpx.RequestError as exc:
+            logger.warning("GitHub connection failed: %s", type(exc).__name__)
+            raise HTTPException(502, detail="Could not connect to GitHub.") from None
 
     async def get_pull_request(
         self,
@@ -46,12 +64,7 @@ class GitHubClient:
 
         url = f"{self.BASE_URL}/repos/{owner}/{repo}/pulls/{pr_number}"
 
-        async with httpx.AsyncClient() as client:
-            response = await client.get(
-                url,
-                headers=self._get_headers(),
-                timeout=15,
-            )
+        response = await self._get(url)
 
         if response.status_code == 404:
             raise HTTPException(
@@ -71,7 +84,13 @@ class GitHubClient:
                 detail="Unexpected error while calling GitHub API.",
             )
 
-        return response.json()
+        pull_request = response.json()
+        # A token can see private repositories. Reject non-public PRs before
+        # their contents can be requested, shared with the model, or stored.
+        base_repository = (pull_request.get("base") or {}).get("repo") or {}
+        if base_repository.get("private") is not False:
+            raise HTTPException(404, detail="Public pull request not found.")
+        return pull_request
 
     async def get_pull_request_files(
         self,
@@ -88,12 +107,7 @@ class GitHubClient:
 
         url = f"{self.BASE_URL}/repos/{owner}/{repo}/pulls/{pr_number}/files"
 
-        async with httpx.AsyncClient() as client:
-            response = await client.get(
-                url,
-                headers=self._get_headers(),
-                timeout=15,
-            )
+        response = await self._get(url)
 
         if response.status_code == 404:
             raise HTTPException(

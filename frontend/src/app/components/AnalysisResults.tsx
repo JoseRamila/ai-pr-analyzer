@@ -26,6 +26,8 @@ export interface AnalysisData {
   createdAt?: string;
 
   summary: string;
+  highlights?: string[];
+  analysisSource?: "ai" | "local";
 
   mainChanges: {
     file: string;
@@ -36,7 +38,7 @@ export interface AnalysisData {
   }[];
 
   risks: {
-    level: "high" | "medium" | "low";
+    level: AnalysisData["impactLevel"];
     title: string;
     description: string;
   }[];
@@ -67,6 +69,7 @@ interface AnalysisResultsProps {
 }
 
 const riskColors = {
+  critical: "#ef4444",
   high: "#ef4444",
   medium: "#f59e0b",
   low: "#10b981",
@@ -150,6 +153,13 @@ export function AnalysisResults({
               {data.repository || "unknown/repository"} #
               {data.prNumber || "-"}
             </p>
+            {(data.analysisSource === "ai" || data.analysisSource === "local") && (
+              <span className="mt-2 inline-flex rounded-md border border-border bg-secondary px-2 py-1 text-xs text-foreground">
+                {data.analysisSource === "ai"
+                  ? "AI-generated analysis"
+                  : "Rule-based analysis (no AI)"}
+              </span>
+            )}
           </div>
 
           <div
@@ -333,7 +343,6 @@ export function AnalysisResults({
       <ResultCard
         icon={FileText}
         title="Summary"
-        tag="AI-generated"
         tagColor="#6366f1"
       >
         <p
@@ -347,12 +356,22 @@ export function AnalysisResults({
         >
           {data.summary}
         </p>
+        {data.highlights && data.highlights.length > 0 && (
+          <div className="mt-3 text-sm text-foreground">
+            <h3 className="font-semibold">Key changes</h3>
+            <ul className="mt-1 list-disc space-y-1 pl-5">
+              {data.highlights.map((change, index) => (
+                <li key={index}>{change}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </ResultCard>
 
       {/* Main Changes */}
       <ResultCard
         icon={GitMerge}
-        title="Main Changes"
+        title="Changed Files"
         tagColor="#22d3ee"
       >
         <div className="flex flex-col gap-2">

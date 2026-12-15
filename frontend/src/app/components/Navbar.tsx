@@ -1,7 +1,7 @@
 import { GitPullRequest, Zap } from "lucide-react";
 import { Badge } from "./ui/badge";
 
-type View = "analyzer" | "history" | "detail" | "docs";
+type View = "analyzer" | "detail" | "docs";
 
 interface NavbarProps {
   activeView: View;
@@ -11,7 +11,6 @@ interface NavbarProps {
 export function Navbar({ activeView, onChangeView }: NavbarProps) {
   const navItems: { label: string; view: View }[] = [
     { label: "Analyzer", view: "analyzer" },
-    { label: "History", view: "history" },
     { label: "Docs", view: "docs" },
   ];
 
